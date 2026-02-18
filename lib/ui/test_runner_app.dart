@@ -189,7 +189,9 @@ class _NoctermTestRunnerAppState extends State<NoctermTestRunnerApp> {
               ],
             ],
           ),
-          Text(' [R] All  [F] Fail  [Q] Quit '),
+          Text(
+            ' [Space] Toggle  [Enter] Run  [R] Run All  [F] Run Failed  [Q] Quit ',
+          ),
         ],
       ),
     );
