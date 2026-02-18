@@ -113,8 +113,25 @@ class TestRunner {
           final suiteId = groupData['suiteID'] as int;
           final parent = _nodesById[parentId ?? suiteId];
           
-          final name = groupData['name'] as String;
-          final key = 'group:${parent?.key}:$name';
+          final fullName = groupData['name'] as String;
+
+          // Skip redundant root group that often duplicates the suite name
+          if (parentId == null &&
+              (fullName.isEmpty || fullName == (parent as TestSuite?)?.path)) {
+            _nodesById[groupData['id'] as int] = parent!;
+            break;
+          }
+
+          // Shorten name by removing parent prefix
+          String displayName = fullName;
+          if (parent != null &&
+              parent.name.isNotEmpty &&
+              fullName.startsWith(parent.name)) {
+            displayName = fullName.substring(parent.name.length).trim();
+          }
+          if (displayName.isEmpty) displayName = fullName;
+
+          final key = 'group:${parent?.key}:$displayName';
           
           TestGroup group;
           if (_persistentNodes.containsKey(key)) {
@@ -123,7 +140,7 @@ class TestRunner {
           } else {
             group = TestGroup(
               id: groupData['id'] as int,
-              name: name,
+              name: displayName,
               parent: parent,
             );
             _persistentNodes[key] = group;
@@ -135,13 +152,31 @@ class TestRunner {
 
         case 'testStart':
           final testData = event['test'] as Map<String, dynamic>;
+          final fullName = testData['name'] as String;
+
+          // Hide loading tests
+          if (fullName.startsWith('loading ')) {
+            // We map it to nothing to skip it, but we need the ID in case of error
+            final suiteId = testData['suiteID'] as int;
+            _nodesById[testData['id'] as int] = _nodesById[suiteId]!;
+            break;
+          }
+
           final groupIds = (testData['groupIDs'] as List).cast<int>();
           final groupId = groupIds.lastOrNull;
           final suiteId = testData['suiteID'] as int;
           final parent = _nodesById[groupId ?? suiteId];
           
-          final name = testData['name'] as String;
-          final key = 'test:${parent?.key}:$name';
+          // Shorten name by removing parent prefix
+          String displayName = fullName;
+          if (parent != null &&
+              parent.name.isNotEmpty &&
+              fullName.startsWith(parent.name)) {
+            displayName = fullName.substring(parent.name.length).trim();
+          }
+          if (displayName.isEmpty) displayName = fullName;
+
+          final key = 'test:${parent?.key}:$displayName';
           
           TestCase test;
           if (_persistentNodes.containsKey(key)) {
@@ -150,7 +185,7 @@ class TestRunner {
           } else {
             test = TestCase(
               id: testData['id'] as int,
-              name: name,
+              name: displayName,
               parent: parent,
             );
             _persistentNodes[key] = test;
@@ -184,7 +219,7 @@ class TestRunner {
             if (skipped) {
               node.status = TestStatus.skipped;
             } else if (result == 'success') {
-              node.status = TestStatus.passed;
+              if (node is TestCase) node.status = TestStatus.passed;
             } else if (result == 'failure' || result == 'error') {
               node.status = TestStatus.failed;
             }
