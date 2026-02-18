@@ -42,34 +42,42 @@ class TestRunner {
   void _resetNodesForRun({List<String>? paths, String? nameRegex}) {
     final regex = nameRegex != null ? RegExp(nameRegex) : null;
     for (final suite in suites) {
-      if (paths == null || paths.isEmpty || paths.contains(suite.path)) {
-        _resetRecursive(suite, regex: regex);
-      }
+      final isPathMatch =
+          paths == null || paths.isEmpty || paths.contains(suite.path);
+      _resetRecursive(suite, regex: regex, isPathMatch: isPathMatch);
     }
     onUpdate?.call();
   }
 
-  void _resetRecursive(TestNode node, {RegExp? regex}) {
-    bool shouldReset = false;
-    if (regex == null) {
-      shouldReset = true;
-    } else {
-      if (regex.hasMatch(node.fullName)) {
-        shouldReset = true;
+  void _resetRecursive(
+    TestNode node, {
+    RegExp? regex,
+    required bool isPathMatch,
+  }) {
+    bool isTargeted = false;
+    if (isPathMatch) {
+      if (regex == null) {
+        isTargeted = true;
+      } else {
+        if (regex.hasMatch(node.fullName)) {
+          isTargeted = true;
+        }
       }
     }
 
-    if (shouldReset) {
+    // Only reset and set to running if this node is targeted for this specific run
+    if (isTargeted) {
       node.reset();
+      node.status = TestStatus.running;
     }
 
     if (node is TestSuite) {
       for (final child in node.children) {
-        _resetRecursive(child, regex: regex);
+        _resetRecursive(child, regex: regex, isPathMatch: isPathMatch);
       }
     } else if (node is TestGroup) {
       for (final child in node.children) {
-        _resetRecursive(child, regex: regex);
+        _resetRecursive(child, regex: regex, isPathMatch: isPathMatch);
       }
     }
   }
@@ -104,6 +112,7 @@ class TestRunner {
             _persistentNodes[key] = suite;
             suites.add(suite);
           }
+          suite.status = TestStatus.running; // Mark as loading/running
           _nodesById[suite.id] = suite;
           break;
 
@@ -137,7 +146,7 @@ class TestRunner {
           if (_persistentNodes.containsKey(key)) {
             group = _persistentNodes[key] as TestGroup;
             group.id = groupData['id'] as int;
-            group.name = displayName; // Update if logic changed
+            group.name = displayName;
           } else {
             group = TestGroup(
               id: groupData['id'] as int,
@@ -149,6 +158,7 @@ class TestRunner {
             if (parent is TestSuite) parent.children.add(group);
             if (parent is TestGroup) parent.children.add(group);
           }
+          group.status = TestStatus.running; // Mark as loading/running
           _nodesById[group.id] = group;
           break;
 
@@ -168,6 +178,12 @@ class TestRunner {
           final suiteId = testData['suiteID'] as int;
           final parent = _nodesById[groupId ?? suiteId];
           
+          // Reset parent status to pending once we have a child test
+          // so that getCounts sums only the children
+          if (parent != null && parent.status == TestStatus.running) {
+            parent.status = TestStatus.pending;
+          }
+
           // Shorten name by removing parent prefix
           String displayName = fullName;
           if (parent != null &&
@@ -183,7 +199,7 @@ class TestRunner {
           if (_persistentNodes.containsKey(key)) {
             test = _persistentNodes[key] as TestCase;
             test.id = testData['id'] as int;
-            test.name = displayName; // Update if logic changed
+            test.name = displayName;
           } else {
             test = TestCase(
               id: testData['id'] as int,
@@ -236,10 +252,32 @@ class TestRunner {
             node.messages.add(event['message'] as String);
           }
           break;
+
+        case 'done':
+          // Entire project done - we can reset all remaining 'running' statuses
+          for (final suite in suites) {
+            _resetRunningRecursive(suite);
+          }
+          break;
       }
       onUpdate?.call();
     } catch (e) {
       // Ignore parse errors
+    }
+  }
+
+  void _resetRunningRecursive(TestNode node) {
+    if (node.status == TestStatus.running) {
+      node.status = TestStatus.pending;
+    }
+    if (node is TestSuite) {
+      for (final child in node.children) {
+        _resetRunningRecursive(child);
+      }
+    } else if (node is TestGroup) {
+      for (final child in node.children) {
+        _resetRunningRecursive(child);
+      }
     }
   }
 }

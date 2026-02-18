@@ -70,8 +70,13 @@ class TestSuite extends TestNode {
   @override
   StatusCounts getCounts() {
     final counts = StatusCounts();
-    for (final child in children) {
-      counts.add(child.getCounts());
+    if (children.isEmpty) {
+      if (status == TestStatus.running) counts.running++;
+      if (status == TestStatus.failed) counts.failed++;
+    } else {
+      for (final child in children) {
+        counts.add(child.getCounts());
+      }
     }
     return counts;
   }
@@ -93,8 +98,13 @@ class TestGroup extends TestNode {
   @override
   StatusCounts getCounts() {
     final counts = StatusCounts();
-    for (final child in children) {
-      counts.add(child.getCounts());
+    if (children.isEmpty) {
+      if (status == TestStatus.running) counts.running++;
+      if (status == TestStatus.failed) counts.failed++;
+    } else {
+      for (final child in children) {
+        counts.add(child.getCounts());
+      }
     }
     return counts;
   }
