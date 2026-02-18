@@ -33,4 +33,12 @@ void main() {
   test('Skipped test', () {
     expect(1, 1);
   }, skip: 'Not implemented yet');
+
+  test('randomply failing or passing test', () {
+    if (DateTime.now().second % 2 == 0) {
+      expect(1, 1);
+    } else {
+      expect(1, 2);
+    }
+  });
 }
