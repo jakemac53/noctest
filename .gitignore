@@ -1,0 +1,34 @@
+# https://dart.dev/guides/libraries/private-files
+
+# Files and directories created by pub
+.dart_tool/
+.packages
+.pub/
+build/
+
+# If you're building a Flutter app:
+# .flutter-plugins
+# .flutter-plugins-dependencies
+
+# Avoid committing generated package files
+# .dart_tool/
+# .packages
+# .pub/
+# build/
+
+# Except for these files:
+# pubspec.lock (usually committed for apps, not for packages)
+# package_config.json (never committed)
+
+# IDE-specific files
+.idea/
+.vscode/
+*.iml
+*.iws
+
+# Log files
+*.log
+
+# OS-specific files
+.DS_Store
+Thumbs.db

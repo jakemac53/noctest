@@ -1,0 +1,280 @@
+import 'package:nocterm/nocterm.dart';
+import '../models.dart';
+import '../test_runner.dart';
+
+class NoctermTestRunnerApp extends StatefulComponent {
+  const NoctermTestRunnerApp({super.key});
+
+  @override
+  State<NoctermTestRunnerApp> createState() => _NoctermTestRunnerAppState();
+}
+
+class _NoctermTestRunnerAppState extends State<NoctermTestRunnerApp> {
+  final TestRunner _runner = TestRunner();
+  int _selectedIndex = 0;
+  final List<TestNode> _flatNodes = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _runner.onUpdate = () {
+      _refreshFlatNodes();
+    };
+    _runner.runTests();
+  }
+
+  void _refreshFlatNodes() {
+    setState(() {
+      _flatNodes.clear();
+      for (final suite in _runner.suites) {
+        _addNodeToFlatList(suite);
+      }
+    });
+  }
+
+  void _addNodeToFlatList(TestNode node) {
+    _flatNodes.add(node);
+    if (node.isExpanded) {
+      if (node is TestSuite) {
+        for (final child in node.children) {
+          _addNodeToFlatList(child);
+        }
+      } else if (node is TestGroup) {
+        for (final child in node.children) {
+          _addNodeToFlatList(child);
+        }
+      }
+    }
+  }
+
+  @override
+  Component build(BuildContext context) {
+    return NoctermApp(
+      title: 'Noctest Runner',
+      child: Focusable(
+        focused: true,
+        onKeyEvent: (event) {
+          if (event.logicalKey == LogicalKey.keyQ) {
+            shutdownApp();
+            return true;
+          } else if (event.logicalKey == LogicalKey.arrowDown) {
+            setState(() {
+              _selectedIndex = (_selectedIndex + 1) % _flatNodes.length;
+            });
+            return true;
+          } else if (event.logicalKey == LogicalKey.arrowUp) {
+            setState(() {
+              _selectedIndex =
+                  (_selectedIndex - 1 + _flatNodes.length) % _flatNodes.length;
+            });
+            return true;
+          } else if (event.logicalKey == LogicalKey.space) {
+            final node = _flatNodes[_selectedIndex];
+            setState(() {
+              node.isExpanded = !node.isExpanded;
+              _refreshFlatNodes();
+            });
+            return true;
+          } else if (event.logicalKey == LogicalKey.enter) {
+            final node = _flatNodes[_selectedIndex];
+            _runNode(node);
+            return true;
+          } else if (event.logicalKey == LogicalKey.keyR) {
+            _runner.runTests();
+            return true;
+          } else if (event.logicalKey == LogicalKey.keyF) {
+            _runFailingTests();
+            return true;
+          }
+          return false;
+        },
+        child: Column(
+          children: [
+            _buildHeader(),
+            Expanded(
+              child: _flatNodes.isEmpty
+                  ? Center(child: Text('Scanning for tests...'))
+                  : ListView.builder(
+                      itemCount: _flatNodes.length,
+                      itemBuilder: (context, index) {
+                        return _buildNodeItem(
+                          _flatNodes[index],
+                          index == _selectedIndex,
+                        );
+                      },
+                    ),
+            ),
+            _buildFooter(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Component _buildHeader() {
+    int passed = 0;
+    int failed = 0;
+    int running = 0;
+    for (final node in _flatNodes) {
+      if (node is TestCase) {
+        if (node.status == TestStatus.passed) passed++;
+        if (node.status == TestStatus.failed) failed++;
+        if (node.status == TestStatus.running) running++;
+      }
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 1),
+      decoration: BoxDecoration(
+        color: Color(0xFF1E1E1E),
+        border: BoxBorder(bottom: BorderSide(color: Color(0xFF333333))),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Text(
+                ' Noctest Runner ',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              SizedBox(width: 2),
+              Text('✓ $passed', style: TextStyle(color: Color(0xFF2ECC71))),
+              SizedBox(width: 1),
+              Text('✗ $failed', style: TextStyle(color: Color(0xFFE74C3C))),
+              if (running > 0) ...[
+                SizedBox(width: 1),
+                Text('● $running', style: TextStyle(color: Color(0xFF3498DB))),
+              ],
+            ],
+          ),
+          Text(' [R] All  [F] Fail  [Q] Quit '),
+        ],
+      ),
+    );
+  }
+
+  Component _buildNodeItem(TestNode node, bool isSelected) {
+    int depth = 0;
+    TestNode? current = node.parent;
+    while (current != null) {
+      depth++;
+      current = current.parent;
+    }
+
+    final prefix = '  ' * depth;
+    final expansionIcon = (node is TestSuite || node is TestGroup)
+        ? (node.isExpanded ? '▼ ' : '▶ ')
+        : '  ';
+
+    Color statusColor;
+    String statusIcon;
+    switch (node.status) {
+      case TestStatus.pending:
+        statusColor = Color(0xFF888888);
+        statusIcon = '○';
+        break;
+      case TestStatus.running:
+        statusColor = Color(0xFF3498DB);
+        statusIcon = '●';
+        break;
+      case TestStatus.passed:
+        statusColor = Color(0xFF2ECC71);
+        statusIcon = '✓';
+        break;
+      case TestStatus.failed:
+        statusColor = Color(0xFFE74C3C);
+        statusIcon = '✗';
+        break;
+      case TestStatus.skipped:
+        statusColor = Color(0xFFF1C40F);
+        statusIcon = '⚠';
+        break;
+    }
+
+    return Container(
+      decoration: BoxDecoration(color: isSelected ? Color(0xFF333333) : null),
+      child: Row(
+        children: [
+          Text('$prefix$expansionIcon'),
+          Text('$statusIcon ', style: TextStyle(color: statusColor)),
+          Text(node.name),
+          if (node.errors.isNotEmpty)
+            Text(' (Failed)', style: TextStyle(color: Color(0xFFE74C3C))),
+        ],
+      ),
+    );
+  }
+
+  Component _buildFooter() {
+    final node = _flatNodes.isEmpty ? null : _flatNodes[_selectedIndex];
+    return Container(
+      height: 5,
+      decoration: BoxDecoration(
+        border: BoxBorder(top: BorderSide(color: Color(0xFF333333))),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (node != null && node.errors.isNotEmpty)
+            ...node.errors
+                .take(4)
+                .map(
+                  (e) => Text(
+                    ' Error: $e',
+                    style: TextStyle(color: Color(0xFFE74C3C)),
+                  ),
+                ),
+          if (node != null && node.errors.isEmpty && node.messages.isNotEmpty)
+            ...node.messages.take(4).map((m) => Text(' $m')),
+        ],
+      ),
+    );
+  }
+
+  void _runNode(TestNode node) {
+    if (node is TestSuite) {
+      _runner.runTests(path: node.path);
+    } else {
+      // Find path from suite
+      TestNode? current = node;
+      while (current is! TestSuite && current != null) {
+        current = current.parent;
+      }
+      if (current is TestSuite) {
+        _runner.runTests(path: current.path, nameFilter: node.name);
+      }
+    }
+  }
+
+  void _runFailingTests() {
+    // Collect all failing test cases
+    final failing = <TestCase>[];
+    void collect(TestNode node) {
+      if (node is TestCase && node.status == TestStatus.failed) {
+        failing.add(node);
+      }
+      if (node is TestSuite) node.children.forEach(collect);
+      if (node is TestGroup) node.children.forEach(collect);
+    }
+
+    _runner.suites.forEach(collect);
+
+    if (failing.isEmpty) return;
+
+    // For simplicity, we'll run them one by one or as a combined run if they share the same suite.
+    // To properly support this in one 'dart test' call, we'd need multiple --plain-name arguments.
+    // Our TestRunner currenty supports one nameFilter.
+    // Let's just run them individually for now or just the first suite that has failures.
+    final suite = failing.first.parent; // Simplified
+    TestNode? current = suite;
+    while (current is! TestSuite && current != null) {
+      current = current.parent;
+    }
+    if (current is TestSuite) {
+      _runner.runTests(
+        path: current.path,
+      ); // Run the whole suite containing failures
+    }
+  }
+}
