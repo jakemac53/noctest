@@ -5,7 +5,7 @@ import 'models.dart';
 class TestRunner {
   // Maps run-specific IDs to nodes for the current run
   final Map<int, TestNode> _nodesById = {};
-
+  
   // Persistent nodes keyed by stable key
   final Map<String, TestNode> _persistentNodes = {};
   
@@ -14,17 +14,19 @@ class TestRunner {
 
   void Function()? onUpdate;
 
-  Future<void> runTests({String? path, String? nameFilter, bool onlyFailing = false}) async {
+  Future<void> runTests({List<String>? paths, String? nameRegex}) async {
     await stop();
 
     // Prepare for new run: reset status of nodes that MIGHT run
-    _resetNodesForRun(path: path, nameFilter: nameFilter);
+    _resetNodesForRun(paths: paths, nameRegex: nameRegex);
     _nodesById.clear();
 
     final args = ['test', '--reporter', 'json'];
-    if (path != null) args.add(path);
-    if (nameFilter != null) {
-      args.addAll(['--plain-name', nameFilter]);
+    if (paths != null && paths.isNotEmpty) {
+      args.addAll(paths);
+    }
+    if (nameRegex != null && nameRegex.isNotEmpty) {
+      args.addAll(['-n', nameRegex]);
     }
 
     _process = await Process.start('dart', args);
@@ -37,26 +39,37 @@ class TestRunner {
     await _process!.exitCode;
   }
 
-  void _resetNodesForRun({String? path, String? nameFilter}) {
+  void _resetNodesForRun({List<String>? paths, String? nameRegex}) {
+    final regex = nameRegex != null ? RegExp(nameRegex) : null;
     for (final suite in suites) {
-      if (path == null || suite.path == path) {
-        _resetRecursive(suite, nameFilter: nameFilter);
+      if (paths == null || paths.isEmpty || paths.contains(suite.path)) {
+        _resetRecursive(suite, regex: regex);
       }
     }
     onUpdate?.call();
   }
 
-  void _resetRecursive(TestNode node, {String? nameFilter}) {
-    if (nameFilter == null || node.name.contains(nameFilter)) {
+  void _resetRecursive(TestNode node, {RegExp? regex}) {
+    bool shouldReset = false;
+    if (regex == null) {
+      shouldReset = true;
+    } else {
+      if (regex.hasMatch(node.name)) {
+        shouldReset = true;
+      }
+    }
+
+    if (shouldReset) {
       node.reset();
     }
+
     if (node is TestSuite) {
       for (final child in node.children) {
-        _resetRecursive(child, nameFilter: nameFilter);
+        _resetRecursive(child, regex: regex);
       }
     } else if (node is TestGroup) {
       for (final child in node.children) {
-        _resetRecursive(child, nameFilter: nameFilter);
+        _resetRecursive(child, regex: regex);
       }
     }
   }
@@ -77,7 +90,7 @@ class TestRunner {
           final suiteData = event['suite'];
           final path = suiteData['path'] as String;
           final key = 'suite:$path';
-
+          
           TestSuite suite;
           if (_persistentNodes.containsKey(key)) {
             suite = _persistentNodes[key] as TestSuite;
@@ -99,10 +112,10 @@ class TestRunner {
           final parentId = groupData['parentID'] as int?;
           final suiteId = groupData['suiteID'] as int;
           final parent = _nodesById[parentId ?? suiteId];
-
+          
           final name = groupData['name'] as String;
           final key = 'group:${parent?.key}:$name';
-
+          
           TestGroup group;
           if (_persistentNodes.containsKey(key)) {
             group = _persistentNodes[key] as TestGroup;
@@ -126,10 +139,10 @@ class TestRunner {
           final groupId = groupIds.lastOrNull;
           final suiteId = testData['suiteID'] as int;
           final parent = _nodesById[groupId ?? suiteId];
-
+          
           final name = testData['name'] as String;
           final key = 'test:${parent?.key}:$name';
-
+          
           TestCase test;
           if (_persistentNodes.containsKey(key)) {
             test = _persistentNodes[key] as TestCase;
@@ -145,7 +158,7 @@ class TestRunner {
             if (parent is TestGroup) parent.children.add(test);
           }
           _nodesById[test.id] = test;
-
+          
           final hidden = testData['metadata']?['hidden'] ?? false;
           if (!hidden) {
             test.status = TestStatus.running;
@@ -167,7 +180,7 @@ class TestRunner {
           if (node != null) {
             final result = event['result'] as String;
             final skipped = event['skipped'] as bool? ?? false;
-
+            
             if (skipped) {
               node.status = TestStatus.skipped;
             } else if (result == 'success') {

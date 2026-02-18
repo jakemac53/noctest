@@ -234,7 +234,7 @@ class _NoctermTestRunnerAppState extends State<NoctermTestRunnerApp> {
 
   void _runNode(TestNode node) {
     if (node is TestSuite) {
-      _runner.runTests(path: node.path);
+      _runner.runTests(paths: [node.path]);
     } else {
       // Find path from suite
       TestNode? current = node;
@@ -242,39 +242,49 @@ class _NoctermTestRunnerAppState extends State<NoctermTestRunnerApp> {
         current = current.parent;
       }
       if (current is TestSuite) {
-        _runner.runTests(path: current.path, nameFilter: node.name);
+        _runner.runTests(
+          paths: [current.path],
+          nameRegex: RegExp.escape(node.name),
+        );
       }
     }
   }
 
   void _runFailingTests() {
-    // Collect all failing test cases
-    final failing = <TestCase>[];
+    final failingTests = <TestCase>[];
+    final failingSuites = <String>{};
+
     void collect(TestNode node) {
       if (node is TestCase && node.status == TestStatus.failed) {
-        failing.add(node);
+        failingTests.add(node);
+        // Find suite path
+        TestNode? current = node;
+        while (current is! TestSuite && current != null) {
+          current = current.parent;
+        }
+        if (current is TestSuite) {
+          failingSuites.add(current.path);
+        }
       }
-      if (node is TestSuite) node.children.forEach(collect);
-      if (node is TestGroup) node.children.forEach(collect);
+      if (node is TestSuite) {
+        for (final child in node.children) {
+          collect(child);
+        }
+      } else if (node is TestGroup) {
+        for (final child in node.children) {
+          collect(child);
+        }
+      }
     }
 
-    _runner.suites.forEach(collect);
-
-    if (failing.isEmpty) return;
-
-    // For simplicity, we'll run them one by one or as a combined run if they share the same suite.
-    // To properly support this in one 'dart test' call, we'd need multiple --plain-name arguments.
-    // Our TestRunner currenty supports one nameFilter.
-    // Let's just run them individually for now or just the first suite that has failures.
-    final suite = failing.first.parent; // Simplified
-    TestNode? current = suite;
-    while (current is! TestSuite && current != null) {
-      current = current.parent;
+    for (final suite in _runner.suites) {
+      collect(suite);
     }
-    if (current is TestSuite) {
-      _runner.runTests(
-        path: current.path,
-      ); // Run the whole suite containing failures
-    }
+
+    if (failingTests.isEmpty) return;
+
+    final regex = failingTests.map((t) => RegExp.escape(t.name)).join('|');
+    _runner.runTests(
+      paths: failingSuites.toList(), nameRegex: regex);
   }
 }
