@@ -6,7 +6,7 @@ class TestRunner {
   // Maps run-specific IDs to nodes for the current run
   final Map<int, TestNode> _nodesById = {};
   
-  // Persistent nodes keyed by stable key
+  // Persistent nodes keyed by stable key (fullName)
   final Map<String, TestNode> _persistentNodes = {};
   
   final List<TestSuite> suites = [];
@@ -54,7 +54,7 @@ class TestRunner {
     if (regex == null) {
       shouldReset = true;
     } else {
-      if (regex.hasMatch(node.name)) {
+      if (regex.hasMatch(node.fullName)) {
         shouldReset = true;
       }
     }
@@ -114,7 +114,7 @@ class TestRunner {
           final parent = _nodesById[parentId ?? suiteId];
           
           final fullName = groupData['name'] as String;
-
+          
           // Skip redundant root group that often duplicates the suite name
           if (parentId == null &&
               (fullName.isEmpty || fullName == (parent as TestSuite?)?.path)) {
@@ -131,16 +131,18 @@ class TestRunner {
           }
           if (displayName.isEmpty) displayName = fullName;
 
-          final key = 'group:${parent?.key}:$displayName';
+          final key = 'group:${parent?.key}:$fullName';
           
           TestGroup group;
           if (_persistentNodes.containsKey(key)) {
             group = _persistentNodes[key] as TestGroup;
             group.id = groupData['id'] as int;
+            group.name = displayName; // Update if logic changed
           } else {
             group = TestGroup(
               id: groupData['id'] as int,
               name: displayName,
+              fullName: fullName,
               parent: parent,
             );
             _persistentNodes[key] = group;
@@ -156,7 +158,6 @@ class TestRunner {
 
           // Hide loading tests
           if (fullName.startsWith('loading ')) {
-            // We map it to nothing to skip it, but we need the ID in case of error
             final suiteId = testData['suiteID'] as int;
             _nodesById[testData['id'] as int] = _nodesById[suiteId]!;
             break;
@@ -176,16 +177,18 @@ class TestRunner {
           }
           if (displayName.isEmpty) displayName = fullName;
 
-          final key = 'test:${parent?.key}:$displayName';
+          final key = 'test:${parent?.key}:$fullName';
           
           TestCase test;
           if (_persistentNodes.containsKey(key)) {
             test = _persistentNodes[key] as TestCase;
             test.id = testData['id'] as int;
+            test.name = displayName; // Update if logic changed
           } else {
             test = TestCase(
               id: testData['id'] as int,
               name: displayName,
+              fullName: fullName,
               parent: parent,
             );
             _persistentNodes[key] = test;

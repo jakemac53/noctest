@@ -332,7 +332,7 @@ class _NoctermTestRunnerAppState extends State<NoctermTestRunnerApp> {
       if (current is TestSuite) {
         _runner.runTests(
           paths: [current.path],
-          nameRegex: RegExp.escape(node.name),
+          nameRegex: RegExp.escape(node.fullName),
         );
       }
     }
@@ -371,8 +371,7 @@ class _NoctermTestRunnerAppState extends State<NoctermTestRunnerApp> {
 
     if (failingTests.isEmpty) return;
 
-    final regex = failingTests.map((t) => RegExp.escape(t.name)).join('|');
-    _runner.runTests(
-      paths: failingSuites.toList(), nameRegex: regex);
+    final regex = failingTests.map((t) => RegExp.escape(t.fullName)).join('|');
+    _runner.runTests(paths: failingSuites.toList(), nameRegex: regex);
   }
 }

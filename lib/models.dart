@@ -32,13 +32,19 @@ class StatusCounts {
 abstract class TestNode {
   int id;
   String name;
+  String fullName;
   TestNode? parent;
   TestStatus status = TestStatus.pending;
   bool isExpanded = true;
   final List<String> errors = [];
   final List<String> messages = [];
 
-  TestNode({required this.id, required this.name, this.parent});
+  TestNode({
+    required this.id,
+    required this.name,
+    required this.fullName,
+    this.parent,
+  });
 
   String get key;
 
@@ -55,7 +61,8 @@ class TestSuite extends TestNode {
   final String path;
   final List<TestNode> children = [];
 
-  TestSuite({required super.id, required super.name, required this.path});
+  TestSuite({required super.id, required super.name, required this.path})
+    : super(fullName: path);
 
   @override
   String get key => 'suite:$path';
@@ -73,7 +80,12 @@ class TestSuite extends TestNode {
 class TestGroup extends TestNode {
   final List<TestNode> children = [];
 
-  TestGroup({required super.id, required super.name, super.parent});
+  TestGroup({
+    required super.id,
+    required super.name,
+    required super.fullName,
+    super.parent,
+  });
 
   @override
   String get key => 'group:${parent?.key}:$name';
@@ -89,7 +101,12 @@ class TestGroup extends TestNode {
 }
 
 class TestCase extends TestNode {
-  TestCase({required super.id, required super.name, super.parent});
+  TestCase({
+    required super.id,
+    required super.name,
+    required super.fullName,
+    super.parent,
+  });
 
   @override
   String get key => 'test:${parent?.key}:$name';
