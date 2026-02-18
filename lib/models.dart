@@ -6,9 +6,32 @@ enum TestStatus {
   skipped,
 }
 
+class StatusCounts {
+  int passed = 0;
+  int failed = 0;
+  int running = 0;
+  int skipped = 0;
+  int pending = 0;
+
+  bool get isEmpty =>
+      passed == 0 &&
+      failed == 0 &&
+      running == 0 &&
+      skipped == 0 &&
+      pending == 0;
+
+  void add(StatusCounts other) {
+    passed += other.passed;
+    failed += other.failed;
+    running += other.running;
+    skipped += other.skipped;
+    pending += other.pending;
+  }
+}
+
 abstract class TestNode {
-  int id; // ID can change between runs
-  final String name;
+  int id;
+  String name;
   TestNode? parent;
   TestStatus status = TestStatus.pending;
   bool isExpanded = true;
@@ -17,10 +40,7 @@ abstract class TestNode {
 
   TestNode({required this.id, required this.name, this.parent});
 
-  bool get isVisible {
-    if (parent == null) return true;
-    return parent!.isExpanded && parent!.isVisible;
-  }
+  String get key;
 
   void reset() {
     status = TestStatus.pending;
@@ -28,35 +48,72 @@ abstract class TestNode {
     messages.clear();
   }
 
-  /// A stable key to identify this node across different runs.
-  String get key;
+  StatusCounts getCounts();
 }
 
 class TestSuite extends TestNode {
   final String path;
   final List<TestNode> children = [];
 
-  TestSuite({required int id, required String name, required this.path})
-      : super(id: id, name: name);
+  TestSuite({required super.id, required super.name, required this.path});
 
   @override
   String get key => 'suite:$path';
+
+  @override
+  StatusCounts getCounts() {
+    final counts = StatusCounts();
+    for (final child in children) {
+      counts.add(child.getCounts());
+    }
+    return counts;
+  }
 }
 
 class TestGroup extends TestNode {
   final List<TestNode> children = [];
 
-  TestGroup({required int id, required String name, TestNode? parent})
-      : super(id: id, name: name, parent: parent);
+  TestGroup({required super.id, required super.name, super.parent});
 
   @override
   String get key => 'group:${parent?.key}:$name';
+
+  @override
+  StatusCounts getCounts() {
+    final counts = StatusCounts();
+    for (final child in children) {
+      counts.add(child.getCounts());
+    }
+    return counts;
+  }
 }
 
 class TestCase extends TestNode {
-  TestCase({required int id, required String name, TestNode? parent})
-      : super(id: id, name: name, parent: parent);
+  TestCase({required super.id, required super.name, super.parent});
 
   @override
   String get key => 'test:${parent?.key}:$name';
+
+  @override
+  StatusCounts getCounts() {
+    final counts = StatusCounts();
+    switch (status) {
+      case TestStatus.passed:
+        counts.passed++;
+        break;
+      case TestStatus.failed:
+        counts.failed++;
+        break;
+      case TestStatus.running:
+        counts.running++;
+        break;
+      case TestStatus.skipped:
+        counts.skipped++;
+        break;
+      case TestStatus.pending:
+        counts.pending++;
+        break;
+    }
+    return counts;
+  }
 }

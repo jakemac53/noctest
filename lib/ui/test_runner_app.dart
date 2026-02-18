@@ -139,15 +139,9 @@ class _NoctermTestRunnerAppState extends State<NoctermTestRunnerApp> {
   }
 
   Component _buildHeader() {
-    int passed = 0;
-    int failed = 0;
-    int running = 0;
-    for (final node in _flatNodes) {
-      if (node is TestCase) {
-        if (node.status == TestStatus.passed) passed++;
-        if (node.status == TestStatus.failed) failed++;
-        if (node.status == TestStatus.running) running++;
-      }
+    final rootCounts = StatusCounts();
+    for (final suite in _runner.suites) {
+      rootCounts.add(suite.getCounts());
     }
 
     return Container(
@@ -165,13 +159,33 @@ class _NoctermTestRunnerAppState extends State<NoctermTestRunnerApp> {
                 ' Noctest Runner ',
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
-              SizedBox(width: 2),
-              Text('✓ $passed', style: TextStyle(color: Color(0xFF2ECC71))),
-              SizedBox(width: 1),
-              Text('✗ $failed', style: TextStyle(color: Color(0xFFE74C3C))),
-              if (running > 0) ...[
+              if (rootCounts.passed > 0) ...[
+                SizedBox(width: 2),
+                Text(
+                  '✓ ${rootCounts.passed}',
+                  style: TextStyle(color: Color(0xFF2ECC71)),
+                ),
+              ],
+              if (rootCounts.failed > 0) ...[
                 SizedBox(width: 1),
-                Text('● $running', style: TextStyle(color: Color(0xFF3498DB))),
+                Text(
+                  '✗ ${rootCounts.failed}',
+                  style: TextStyle(color: Color(0xFFE74C3C)),
+                ),
+              ],
+              if (rootCounts.running > 0) ...[
+                SizedBox(width: 1),
+                Text(
+                  '● ${rootCounts.running}',
+                  style: TextStyle(color: Color(0xFF3498DB)),
+                ),
+              ],
+              if (rootCounts.skipped > 0) ...[
+                SizedBox(width: 1),
+                Text(
+                  '⚠ ${rootCounts.skipped}',
+                  style: TextStyle(color: Color(0xFFF1C40F)),
+                ),
               ],
             ],
           ),
@@ -194,29 +208,76 @@ class _NoctermTestRunnerAppState extends State<NoctermTestRunnerApp> {
         ? (node.isExpanded ? '▼ ' : '▶ ')
         : '  ';
 
-    Color statusColor;
-    String statusIcon;
-    switch (node.status) {
-      case TestStatus.pending:
-        statusColor = Color(0xFF888888);
-        statusIcon = '○';
-        break;
-      case TestStatus.running:
-        statusColor = Color(0xFF3498DB);
-        statusIcon = '●';
-        break;
-      case TestStatus.passed:
-        statusColor = Color(0xFF2ECC71);
-        statusIcon = '✓';
-        break;
-      case TestStatus.failed:
-        statusColor = Color(0xFFE74C3C);
-        statusIcon = '✗';
-        break;
-      case TestStatus.skipped:
-        statusColor = Color(0xFFF1C40F);
-        statusIcon = '⚠';
-        break;
+    final List<Component> statusIndicators = [];
+
+    if (node is TestCase) {
+      Color statusColor;
+      String statusIcon;
+      switch (node.status) {
+        case TestStatus.pending:
+          statusColor = Color(0xFF888888);
+          statusIcon = '○';
+          break;
+        case TestStatus.running:
+          statusColor = Color(0xFF3498DB);
+          statusIcon = '●';
+          break;
+        case TestStatus.passed:
+          statusColor = Color(0xFF2ECC71);
+          statusIcon = '✓';
+          break;
+        case TestStatus.failed:
+          statusColor = Color(0xFFE74C3C);
+          statusIcon = '✗';
+          break;
+        case TestStatus.skipped:
+          statusColor = Color(0xFFF1C40F);
+          statusIcon = '⚠';
+          break;
+      }
+      statusIndicators.add(
+        Text('$statusIcon ', style: TextStyle(color: statusColor)),
+      );
+    } else {
+      final counts = node.getCounts();
+      if (counts.isEmpty) {
+        statusIndicators.add(
+          Text('○ ', style: TextStyle(color: Color(0xFF888888))),
+        );
+      } else {
+        if (counts.failed > 0) {
+          statusIndicators.add(
+            Text(
+              '✗ ${counts.failed} ',
+              style: TextStyle(color: Color(0xFFE74C3C)),
+            ),
+          );
+        }
+        if (counts.running > 0) {
+          statusIndicators.add(
+            Text(
+              '● ${counts.running} ',
+              style: TextStyle(color: Color(0xFF3498DB)),
+            ),
+          );
+        }
+        if (counts.passed > 0) {
+          statusIndicators.add(
+            Text(
+              '✓ ${counts.passed} ',
+              style: TextStyle(color: Color(0xFF2ECC71)),
+            ),
+          );
+        }
+        if (counts.skipped > 0) {
+          statusIndicators.add(
+            Text(
+              '⚠ ${counts.skipped} ',
+              style: TextStyle(color: Color(0xFFF1C40F)),
+            ),
+          );
+        }
+      }
     }
 
     return Container(
@@ -224,7 +285,7 @@ class _NoctermTestRunnerAppState extends State<NoctermTestRunnerApp> {
       child: Row(
         children: [
           Text('$prefix$expansionIcon'),
-          Text('$statusIcon ', style: TextStyle(color: statusColor)),
+          ...statusIndicators,
           Text(node.name),
           if (node.errors.isNotEmpty)
             Text(' (Failed)', style: TextStyle(color: Color(0xFFE74C3C))),
