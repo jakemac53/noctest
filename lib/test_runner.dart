@@ -18,7 +18,7 @@ class TestRunner {
     await stop();
 
     // Prepare for new run: reset status of nodes that MIGHT run
-    _resetNodesForRun(paths: paths, nameRegex: nameRegex);
+    resetNodesForRun(paths: paths, nameRegex: nameRegex);
     _nodesById.clear();
 
     final args = ['test', '--reporter', 'json'];
@@ -34,12 +34,12 @@ class TestRunner {
     _process!.stdout
         .transform(utf8.decoder)
         .transform(const LineSplitter())
-        .listen(_handleEvent);
+        .listen(handleEvent);
 
     await _process!.exitCode;
   }
 
-  void _resetNodesForRun({List<String>? paths, String? nameRegex}) {
+  void resetNodesForRun({List<String>? paths, String? nameRegex}) {
     final regex = nameRegex != null ? RegExp(nameRegex) : null;
     for (final suite in suites) {
       final isPathMatch =
@@ -87,7 +87,7 @@ class TestRunner {
     _process = null;
   }
 
-  void _handleEvent(String line) {
+  void handleEvent(String line) {
     if (line.isEmpty) return;
     try {
       final event = jsonDecode(line) as Map<String, dynamic>;
