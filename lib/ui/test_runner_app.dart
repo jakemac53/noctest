@@ -68,6 +68,33 @@ class _NoctermTestRunnerAppState extends State<NoctermTestRunnerApp> {
                   (_selectedIndex - 1 + _flatNodes.length) % _flatNodes.length;
             });
             return true;
+          } else if (event.logicalKey == LogicalKey.arrowLeft) {
+            final node = _flatNodes[_selectedIndex];
+            if (node.parent != null) {
+              setState(() {
+                _selectedIndex = _flatNodes.indexOf(node.parent!);
+              });
+            }
+            return true;
+          } else if (event.logicalKey == LogicalKey.arrowRight) {
+            final node = _flatNodes[_selectedIndex];
+            if ((node is TestSuite || node is TestGroup) && !node.isExpanded) {
+              setState(() {
+                node.isExpanded = true;
+                _refreshFlatNodes();
+              });
+            } else {
+              // Jump to first child if available
+              if (_selectedIndex + 1 < _flatNodes.length) {
+                final nextNode = _flatNodes[_selectedIndex + 1];
+                if (nextNode.parent == node) {
+                  setState(() {
+                    _selectedIndex = _selectedIndex + 1;
+                  });
+                }
+              }
+            }
+            return true;
           } else if (event.logicalKey == LogicalKey.space) {
             final node = _flatNodes[_selectedIndex];
             setState(() {
