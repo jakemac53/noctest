@@ -282,16 +282,45 @@ class _NoctermTestRunnerAppState extends State<NoctermTestRunnerApp> {
       }
     }
 
-    return Container(
-      decoration: BoxDecoration(color: isSelected ? Color(0xFF333333) : null),
-      child: Row(
-        children: [
-          Text('$prefix$expansionIcon'),
-          ...statusIndicators,
-          Text(node.name),
-          if (node.errors.isNotEmpty)
-            Text(' (Failed)', style: TextStyle(color: Color(0xFFE74C3C))),
-        ],
+    return MouseRegion(
+      onEnter: (event) {
+        setState(() {
+          _selectedIndex = _flatNodes.indexOf(node);
+        });
+      },
+      child: Container(
+        decoration: BoxDecoration(color: isSelected ? Color(0xFF333333) : null),
+        child: Row(
+          children: [
+            GestureDetector(
+              onTap: () {
+                if (node is TestSuite || node is TestGroup) {
+                  setState(() {
+                    node.isExpanded = !node.isExpanded;
+                    _refreshFlatNodes();
+                  });
+                }
+              },
+              child: Text('$prefix$expansionIcon'),
+            ),
+            Expanded(
+              child: GestureDetector(
+                onTap: () => _runNode(node),
+                child: Row(
+                  children: [
+                    ...statusIndicators,
+                    Text(node.name),
+                    if (node.errors.isNotEmpty)
+                      Text(
+                        ' (Failed)',
+                        style: TextStyle(color: Color(0xFFE74C3C)),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
