@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'models.dart';
+import 'wire_protocol.dart';
 
 class TestRunner {
   // Maps run-specific IDs to nodes for the current run
@@ -90,175 +91,160 @@ class TestRunner {
   void handleEvent(String line) {
     if (line.isEmpty) return;
     try {
-      final event = jsonDecode(line) as Map<String, dynamic>;
-      final type = event['type'] as String;
+      final event = TestEvent(jsonDecode(line) as Map<String, dynamic>);
 
-      switch (type) {
-        case 'suite':
-          final suiteData = event['suite'];
-          final path = suiteData['path'] as String;
-          final key = 'suite:$path';
-          
-          TestSuite suite;
-          if (_persistentNodes.containsKey(key)) {
-            suite = _persistentNodes[key] as TestSuite;
-            suite.id = suiteData['id'] as int;
-          } else {
-            suite = TestSuite(
-              id: suiteData['id'] as int,
-              name: path,
-              path: path,
-            );
-            _persistentNodes[key] = suite;
-            suites.add(suite);
-          }
-          suite.status = TestStatus.running; // Mark as loading/running
-          _nodesById[suite.id] = suite;
-          break;
+      if (event.isSuite) {
+        final suiteData = event.asSuite.suite;
+        final key = 'suite:${suiteData.path}';
 
-        case 'group':
-          final groupData = event['group'] as Map<String, dynamic>;
-          final parentId = groupData['parentID'] as int?;
-          final suiteId = groupData['suiteID'] as int;
-          final parent = _nodesById[parentId ?? suiteId];
-          
-          final fullName = groupData['name'] as String;
-          
-          // Skip redundant root group that often duplicates the suite name
-          if (parentId == null &&
-              (fullName.isEmpty || fullName == (parent as TestSuite?)?.path)) {
-            _nodesById[groupData['id'] as int] = parent!;
-            break;
-          }
+        TestSuite suite;
+        if (_persistentNodes.containsKey(key)) {
+          suite = _persistentNodes[key] as TestSuite;
+          suite.id = suiteData.id;
+        } else {
+          suite = TestSuite(
+            id: suiteData.id,
+            name: suiteData.path,
+            path: suiteData.path,
+          );
+          _persistentNodes[key] = suite;
+          suites.add(suite);
+        }
+        suite.status = TestStatus.running; // Mark as loading/running
+        _nodesById[suite.id] = suite;
+      } else if (event.isGroup) {
+        final groupData = event.asGroup.group;
+        final parentId = groupData.parentID;
+        final suiteId = groupData.suiteID;
+        final parent = _nodesById[parentId ?? suiteId];
+        
+        final fullName = groupData.name;
 
-          // Shorten name by removing parent prefix
-          String displayName = fullName;
-          if (parent != null &&
-              parent.name.isNotEmpty &&
-              fullName.startsWith(parent.name)) {
-            displayName = fullName.substring(parent.name.length).trim();
-          }
-          if (displayName.isEmpty) displayName = fullName;
+        // Skip redundant root group that often duplicates the suite name
+        if (parentId == null &&
+            (fullName.isEmpty || fullName == (parent as TestSuite?)?.path)) {
+          _nodesById[groupData.id] = parent!;
+          return;
+        }
 
-          final key = 'group:${parent?.key}:$fullName';
-          
-          TestGroup group;
-          if (_persistentNodes.containsKey(key)) {
-            group = _persistentNodes[key] as TestGroup;
-            group.id = groupData['id'] as int;
-            group.name = displayName;
-          } else {
-            group = TestGroup(
-              id: groupData['id'] as int,
-              name: displayName,
-              fullName: fullName,
-              parent: parent,
-            );
-            _persistentNodes[key] = group;
-            if (parent is TestSuite) parent.children.add(group);
-            if (parent is TestGroup) parent.children.add(group);
-          }
-          group.status = TestStatus.running; // Mark as loading/running
-          _nodesById[group.id] = group;
-          break;
+        // Shorten name by removing parent prefix
+        String displayName = fullName;
+        if (parent != null &&
+            parent.name.isNotEmpty &&
+            fullName.startsWith(parent.name)) {
+          displayName = fullName.substring(parent.name.length).trim();
+        }
+        if (displayName.isEmpty) displayName = fullName;
 
-        case 'testStart':
-          final testData = event['test'] as Map<String, dynamic>;
-          final fullName = testData['name'] as String;
+        final key = 'group:${parent?.key}:$fullName';
 
-          // Hide loading tests
-          if (fullName.startsWith('loading ')) {
-            final suiteId = testData['suiteID'] as int;
-            _nodesById[testData['id'] as int] = _nodesById[suiteId]!;
-            break;
-          }
+        TestGroup group;
+        if (_persistentNodes.containsKey(key)) {
+          group = _persistentNodes[key] as TestGroup;
+          group.id = groupData.id;
+          group.name = displayName;
+        } else {
+          group = TestGroup(
+            id: groupData.id,
+            name: displayName,
+            fullName: fullName,
+            parent: parent,
+          );
+          _persistentNodes[key] = group;
+          if (parent is TestSuite) parent.children.add(group);
+          if (parent is TestGroup) parent.children.add(group);
+        }
+        group.status = TestStatus.running; // Mark as loading/running
+        _nodesById[group.id] = group;
+      } else if (event.isTestStart) {
+        final testData = event.asTestStart.test;
+        final fullName = testData.name;
 
-          final groupIds = (testData['groupIDs'] as List).cast<int>();
-          final groupId = groupIds.lastOrNull;
-          final suiteId = testData['suiteID'] as int;
-          final parent = _nodesById[groupId ?? suiteId];
-          
-          // Reset parent status to pending once we have a child test
-          // so that getCounts sums only the children
-          if (parent != null && parent.status == TestStatus.running) {
-            parent.status = TestStatus.pending;
-          }
+        // Hide loading tests
+        if (fullName.startsWith('loading ')) {
+          final suiteId = testData.suiteID;
+          _nodesById[testData.id] = _nodesById[suiteId]!;
+          return;
+        }
 
-          // Shorten name by removing parent prefix
-          String displayName = fullName;
-          if (parent != null &&
-              parent.name.isNotEmpty &&
-              fullName.startsWith(parent.name)) {
-            displayName = fullName.substring(parent.name.length).trim();
-          }
-          if (displayName.isEmpty) displayName = fullName;
+        final groupIds = testData.groupIDs;
+        final groupId = groupIds.lastOrNull;
+        final suiteId = testData.suiteID;
+        final parent = _nodesById[groupId ?? suiteId];
 
-          final key = 'test:${parent?.key}:$fullName';
-          
-          TestCase test;
-          if (_persistentNodes.containsKey(key)) {
-            test = _persistentNodes[key] as TestCase;
-            test.id = testData['id'] as int;
-            test.name = displayName;
-          } else {
-            test = TestCase(
-              id: testData['id'] as int,
-              name: displayName,
-              fullName: fullName,
-              parent: parent,
-            );
-            _persistentNodes[key] = test;
-            if (parent is TestSuite) parent.children.add(test);
-            if (parent is TestGroup) parent.children.add(test);
-          }
-          _nodesById[test.id] = test;
-          
-          final hidden = testData['metadata']?['hidden'] ?? false;
-          if (!hidden) {
-            test.status = TestStatus.running;
-          }
-          break;
+        // Reset parent status to pending once we have a child test
+        // so that getCounts sums only the children
+        if (parent != null && parent.status == TestStatus.running) {
+          parent.status = TestStatus.pending;
+        }
 
-        case 'error':
-          final testId = event['testID'] as int;
-          final node = _nodesById[testId];
-          if (node != null) {
-            node.errors.add(event['error'] as String);
+        // Shorten name by removing parent prefix
+        String displayName = fullName;
+        if (parent != null &&
+            parent.name.isNotEmpty &&
+            fullName.startsWith(parent.name)) {
+          displayName = fullName.substring(parent.name.length).trim();
+        }
+        if (displayName.isEmpty) displayName = fullName;
+
+        final key = 'test:${parent?.key}:$fullName';
+
+        TestCase test;
+        if (_persistentNodes.containsKey(key)) {
+          test = _persistentNodes[key] as TestCase;
+          test.id = testData.id;
+          test.name = displayName;
+        } else {
+          test = TestCase(
+            id: testData.id,
+            name: displayName,
+            fullName: fullName,
+            parent: parent,
+          );
+          _persistentNodes[key] = test;
+          if (parent is TestSuite) parent.children.add(test);
+          if (parent is TestGroup) parent.children.add(test);
+        }
+        _nodesById[test.id] = test;
+        
+        final hidden = testData.metadata.hidden;
+        if (!hidden) {
+          test.status = TestStatus.running;
+        }
+        
+      } else if (event.isError) {
+        final errorEvent = event.asError;
+        final node = _nodesById[errorEvent.testID];
+        if (node != null) {
+          node.errors.add(errorEvent.error);
+          node.status = TestStatus.failed;
+        }
+      } else if (event.isTestDone) {
+        final doneEvent = event.asTestDone;
+        final node = _nodesById[doneEvent.testID];
+        if (node != null) {
+          final result = doneEvent.result;
+          final skipped = doneEvent.skipped;
+
+          if (skipped) {
+            node.status = TestStatus.skipped;
+          } else if (result == 'success') {
+            if (node is TestCase) node.status = TestStatus.passed;
+          } else if (result == 'failure' || result == 'error') {
             node.status = TestStatus.failed;
           }
-          break;
-
-        case 'testDone':
-          final testId = event['testID'] as int;
-          final node = _nodesById[testId];
-          if (node != null) {
-            final result = event['result'] as String;
-            final skipped = event['skipped'] as bool? ?? false;
-            
-            if (skipped) {
-              node.status = TestStatus.skipped;
-            } else if (result == 'success') {
-              if (node is TestCase) node.status = TestStatus.passed;
-            } else if (result == 'failure' || result == 'error') {
-              node.status = TestStatus.failed;
-            }
-          }
-          break;
-
-        case 'print':
-          final testId = event['testID'] as int;
-          final node = _nodesById[testId];
-          if (node != null) {
-            node.messages.add(event['message'] as String);
-          }
-          break;
-
-        case 'done':
-          // Entire project done - we can reset all remaining 'running' statuses
-          for (final suite in suites) {
-            _resetRunningRecursive(suite);
-          }
-          break;
+        }
+      } else if (event.isPrint) {
+        final printEvent = event.asPrint;
+        final node = _nodesById[printEvent.testID];
+        if (node != null) {
+          node.messages.add(printEvent.message);
+        }
+      } else if (event.isDone) {
+        // Entire project done - we can reset all remaining 'running' statuses
+        for (final suite in suites) {
+          _resetRunningRecursive(suite);
+        }
       }
       onUpdate?.call();
     } catch (e) {
