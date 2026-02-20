@@ -1,5 +1,5 @@
 import 'package:test/test.dart';
-import 'package:nocterm_test/models.dart';
+import 'package:noctest/models.dart';
 
 void main() {
   group('StatusCounts', () {

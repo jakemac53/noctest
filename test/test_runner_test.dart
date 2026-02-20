@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:test/test.dart';
-import 'package:nocterm_test/models.dart';
-import 'package:nocterm_test/test_runner.dart';
+import 'package:noctest/models.dart';
+import 'package:noctest/test_runner.dart';
 
 void main() {
   late TestRunner runner;
